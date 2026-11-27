@@ -1,0 +1,11 @@
+[package]
+name = "cli-anything"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Generate independent, privacy-conscious CLI projects"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+tempfile = "3"
+thiserror = "2"
