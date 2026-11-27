@@ -24,7 +24,7 @@ it is not an atomic publication of the whole tree, and a crash during the final
 move can leave a partial project. No existing project is edited.
 
 Install with `cargo install --path . --locked` or `nix build`; use
-`nix run -- init acme` directly. Nix wraps the generator with Cargo on PATH.
+`nix run . -- init acme` directly. Nix wraps the generator with Cargo and rustc on PATH.
 An installed stable Rust toolchain is recommended for generated projects.
 The flake supports Linux x86_64 and aarch64; tests run on the host architecture.
 
