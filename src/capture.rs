@@ -78,6 +78,7 @@ pub fn entries<'a>(archive: &'a Value, site: &str) -> Result<Vec<Entry<'a>>> {
             "application/json" => "json",
             m if m.ends_with("+json") => "json",
             "text/html" => "html",
+            "text/x-component" => "component",
             _ => "other",
         };
         let credentials = !url.username().is_empty()
@@ -89,6 +90,10 @@ pub fn entries<'a>(archive: &'a Value, site: &str) -> Result<Vec<Entry<'a>>> {
                 h.as_array().is_none_or(|headers| {
                     headers.iter().any(|h| {
                         let name = h["name"].as_str().unwrap_or_default().to_ascii_lowercase();
+                        // HTTP/2 and HTTP/3 :authority identifies the host.
+                        if name == ":authority" {
+                            return false;
+                        }
                         name.is_empty()
                             || [
                                 "cookie",
