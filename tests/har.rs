@@ -104,3 +104,21 @@ fn only_explicit_public_projections() {
     p["operations"]["admin"] = json!({"access":"privileged","path":"/items"});
     assert!(!accepts(vec![entry()], p));
 }
+
+#[test]
+fn http2_authority_is_host_metadata_and_components_are_not_json() {
+    let mut first = entry();
+    first["request"]["headers"] = json!([{"name":":authority","value":"service.invalid"}]);
+    assert!(accepts(vec![first.clone()], plan()));
+    let mut component = first.clone();
+    component["response"]["content"]["mimeType"] = json!("text/x-component; charset=utf-8");
+    first["request"]["headers"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name":"Authorization","value":"PRIVATE"}));
+    assert!(!accepts(vec![first], plan()));
+    let tmp = files(vec![component], plan());
+    let report = inspect(&tmp.path().join("input"), SITE, None).unwrap();
+    assert_eq!(report["observations"][0]["format"], "component");
+    assert_eq!(report["observations"][0]["json_candidate"], false);
+}
