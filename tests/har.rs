@@ -1,0 +1,106 @@
+use cli_anything::har::{infer, inspect};
+use serde_json::{Value, json};
+use std::fs;
+const SITE: &str = "https://service.invalid";
+fn entry() -> Value {
+    json!({"request":{"url":"https://service.invalid/items?query=PRIVATE","method":"GET"},
+        "response":{"status":200,"content":{"mimeType":"application/json; charset=utf-8","text":"[{\"id\":1,\"token\":\"PRIVATE\"}]"}}})
+}
+fn plan() -> Value {
+    json!({"origin":SITE,"operations":{"list":{"access":"public","path":"/items","fields":["id"]}}})
+}
+fn files(entries: Vec<Value>, review: Value) -> tempfile::TempDir {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(
+        tmp.path().join("input"),
+        json!({"log":{"entries":entries}}).to_string(),
+    )
+    .unwrap();
+    fs::write(tmp.path().join("plan"), review.to_string()).unwrap();
+    tmp
+}
+fn accepts(items: Vec<Value>, review: Value) -> bool {
+    let tmp = files(items, review);
+    infer(&tmp.path().join("input"), &tmp.path().join("plan")).is_ok()
+}
+#[test]
+fn scoped_redacted_review() {
+    let mut foreign = entry();
+    foreign["request"]["url"] = json!("https://service.invalid.example/items");
+    let mut hidden = entry();
+    hidden["request"]["headers"] = json!([{"name":"Cookie","value":"PRIVATE"}]);
+    let mut denied = entry();
+    denied["response"]["status"] = json!(403);
+    let tmp = files(vec![foreign, hidden, entry(), denied], plan());
+    let result = inspect(
+        &tmp.path().join("input"),
+        SITE,
+        Some(&tmp.path().join("plan")),
+    )
+    .unwrap();
+    let rows = result["observations"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["access_signal"], "credentials-observed");
+    assert_eq!(rows[1]["access_signal"], "unknown");
+    assert_eq!(rows[1]["reviewed"]["list"], "public");
+    assert_eq!(rows[2]["access_signal"], "forbidden");
+    for s in ["PRIVATE", "/items", "token", "Cookie"] {
+        assert!(!result.to_string().contains(s))
+    }
+}
+#[test]
+fn refuses_ineligible_or_ambiguous_samples() {
+    assert!(accepts(vec![entry()], plan()));
+    for (ptr, value) in [
+        ("/request/method", json!("POST")),
+        ("/response/status", json!(401)),
+        (
+            "/request/url",
+            json!("https://service.invalid/items?api_key=PRIVATE"),
+        ),
+        ("/response/content/text", json!("not JSON")),
+        ("/response/content/mimeType", json!("text/html")),
+    ] {
+        let mut e = entry();
+        *e.pointer_mut(ptr).unwrap() = value;
+        assert!(!accepts(vec![e], plan()));
+    }
+    for key in ["headers", "cookies", "queryString"] {
+        let mut e = entry();
+        e["request"][key] = json!([{"name":"authorization","value":"PRIVATE"}]);
+        assert!(!accepts(vec![entry(), e], plan()));
+    }
+    for text in [
+        "{}",
+        "[]",
+        "[{\"id\":null}]",
+        "[{\"id\":{} }]",
+        "[{\"id\":1},{\"id\":true}]",
+    ] {
+        let mut e = entry();
+        e["response"]["content"]["text"] = json!(text);
+        assert!(!accepts(vec![e], plan()));
+    }
+}
+#[test]
+fn only_explicit_public_projections() {
+    for class in [
+        "unknown",
+        "authenticated",
+        "subscription",
+        "privileged",
+        "other",
+    ] {
+        let mut p = plan();
+        p["operations"]["list"]["access"] = json!(class);
+        assert!(!accepts(vec![entry()], p));
+    }
+    for field in ["token", "api_key", "a\"b", "../escape"] {
+        let mut p = plan();
+        p["operations"]["list"]["fields"] = json!([field]);
+        assert!(!accepts(vec![entry()], p));
+    }
+    let mut p = plan();
+    p["operations"]["admin"] = json!({"access":"privileged","path":"/items"});
+    assert!(!accepts(vec![entry()], p));
+}

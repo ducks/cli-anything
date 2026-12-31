@@ -10,7 +10,12 @@ fn generation_is_self_contained_and_resolution_failure_leaves_no_project() {
     let bin = tmp.path().join("bin");
     fs::create_dir(&bin).unwrap();
     let cargo = bin.join("cargo");
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+    // The mock is POSIX even when the login shell is Nushell.
+    let shell = if std::path::Path::new("/bin/sh").exists() {
+        "/bin/sh".to_owned()
+    } else {
+        std::env::var("SHELL").expect("POSIX build shell")
+    };
     fs::write(
         &cargo,
         format!("#!{shell}\nprintf '# synthetic test lock\\n' > Cargo.lock\n"),

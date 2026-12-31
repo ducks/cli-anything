@@ -1,3 +1,5 @@
+mod capture;
+pub mod har;
 use std::{
     fs,
     path::Path,
@@ -16,6 +18,8 @@ pub enum Error {
         "Cargo could not create the lockfile; install stable Rust and allow dependency resolution, or populate the cache for --offline"
     )]
     Cargo,
+    #[error("HAR reader formatting failed. Install rustfmt and retry")]
+    Format,
 }
 fn valid_name(name: &str) -> bool {
     !name.is_empty()
@@ -37,6 +41,14 @@ fn render(text: &str, name: &str) -> String {
 /// Never contacts the target service. Cargo may resolve dependencies unless offline.
 /// Refuses existing destinations, including empty directories and dangling symlinks.
 pub fn init(name: &str, destination: &Path, offline: bool) -> Result<(), Error> {
+    generate(name, destination, offline, None)
+}
+pub fn generate(
+    name: &str,
+    destination: &Path,
+    offline: bool,
+    har: Option<&har::Generated>,
+) -> Result<(), Error> {
     if !valid_name(name) {
         return Err(Error::Name);
     }
@@ -58,6 +70,9 @@ pub fn init(name: &str, destination: &Path, offline: bool) -> Result<(), Error> 
         let path = staging.path().join(render(path, name));
         fs::create_dir_all(path.parent().ok_or(Error::Files)?).map_err(|_| Error::Files)?;
         fs::write(path, render(contents, name)).map_err(|_| Error::Files)?;
+    }
+    if let Some(adapter) = har {
+        adapter.install(staging.path(), name)?
     }
     let mut cargo = Command::new("cargo");
     cargo

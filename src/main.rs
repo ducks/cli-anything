@@ -9,6 +9,9 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Inspect local HAR metadata or generate an offline typed reader.
+    #[command(subcommand)]
+    Har(Har),
     /// Create a standalone Rust API library and CLI in a new directory.
     Init {
         /// Lowercase kebab-case stem, e.g. acme (creates acme-api and acme-cli).
@@ -21,22 +24,64 @@ enum Command {
         offline: bool,
     },
 }
-fn main() -> std::process::ExitCode {
-    let Args {
-        command: Command::Init {
+#[derive(Subcommand)]
+enum Har {
+    /// Print a redacted, indexed inventory, without captured names or values.
+    Inspect {
+        file: PathBuf,
+        #[arg(long)]
+        origin: String,
+        /// Annotate matching GETs with reviewed operation names and access.
+        #[arg(long)]
+        plan: Option<PathBuf>,
+    },
+    /// Infer a standalone offline CLI for explicitly reviewed public fields.
+    Generate {
+        name: String,
+        file: PathBuf,
+        #[arg(long)]
+        plan: PathBuf,
+        #[arg(long)]
+        path: PathBuf,
+        #[arg(long)]
+        offline: bool,
+    },
+}
+fn run(command: Command) -> Result<(), String> {
+    match command {
+        Command::Init {
             name,
             path,
             offline,
-        },
-    } = Args::parse();
-    let path = path.unwrap_or_else(|| PathBuf::from(format!("{name}-cli")));
-    match cli_anything::init(&name, &path, offline) {
-        Ok(()) => {
+        } => {
+            let path = path.unwrap_or_else(|| PathBuf::from(format!("{name}-cli")));
+            cli_anything::init(&name, &path, offline).map_err(|e| e.to_string())?;
             println!("Created {name}-cli. See its README.md for verification and next steps.");
-            std::process::ExitCode::SUCCESS
         }
-        Err(error) => {
-            eprintln!("cli-anything: {error}");
+        Command::Har(Har::Inspect { file, origin, plan }) => {
+            let report = cli_anything::har::inspect(&file, &origin, plan.as_deref())?;
+            println!("{report}");
+        }
+        Command::Har(Har::Generate {
+            name,
+            file,
+            plan,
+            path,
+            offline,
+        }) => {
+            let adapter = cli_anything::har::infer(&file, &plan)?;
+            cli_anything::generate(&name, &path, offline, Some(&adapter))
+                .map_err(|e| e.to_string())?;
+            println!("Created {name}-cli. Offline projections only. See docs/har.json.");
+        }
+    }
+    Ok(())
+}
+fn main() -> std::process::ExitCode {
+    match run(Args::parse().command) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("cli-anything: {message}");
             std::process::ExitCode::FAILURE
         }
     }

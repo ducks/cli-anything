@@ -40,3 +40,43 @@ with tempfile.TemporaryDirectory(prefix='cli-anything-smoke-') as temporary:
     assert 'interactive terminal' in result.stderr
     assert 'synthetic-secret' not in result.stdout + result.stderr
     print('Generated workspace: tests, formatting, Clippy, JSON, and credential guard passed.')
+
+    # Prove the HAR mode generates an independent, offline, type-checked reader.
+    import base64
+    har = Path(temporary) / "input.har"
+    plan = Path(temporary) / "plan.json"
+    project = Path(temporary) / "offline reader"
+    rows = [{"id": 1, "name": "recorded-value", "token": "secret-value"},
+            {"id": 2, "name": None}]
+    content = {"mimeType": "application/json", "encoding": "base64",
+               "text": base64.b64encode(json.dumps({"items": rows}).encode()).decode()}
+    record = {"request": {"method": "GET", "url": "https://service.invalid/items?q=secret-query"},
+              "response": {"status": 200, "content": content}}
+    def save():
+        har.write_text(json.dumps({"log": {"entries": [record]}}))
+    save()
+    plan.write_text(json.dumps({"origin": "https://service.invalid", "operations": {
+        "items": {"path": "/items", "access": "public", "pointer": "/items", "fields": ["id", "name"]},
+        "restricted": {"path": "/restricted-sentinel", "access": "subscription"}}}))
+    subprocess.run([binary, "har", "generate", "example", har, "--plan", plan, "--path", project, *flags], check=True)
+    for file in project.rglob("*"):
+        if file.is_file():
+            data = file.read_bytes()
+            assert all(s.encode() not in data for s in ("recorded-value", "secret-value", "secret-query", content["text"], "/restricted-sentinel"))
+    for command in [
+        ["cargo", "fmt", "--all", "--", "--check"],
+        ["cargo", "test", "--workspace", "--locked", *flags],
+        ["cargo", "clippy", "--workspace", "--all-targets", "--locked", *flags, "--", "-D", "warnings"],
+        ["cargo", "build", "--workspace", "--locked", *flags],
+    ]:
+        subprocess.run(command, cwd=project, env=env, check=True)
+    reader = Path(env["CARGO_TARGET_DIR"]) / "debug/example-cli"
+    cmd = [reader, "items", "--har", har, "--json"]
+    result = json.loads(subprocess.check_output(cmd))
+    assert result["data"] == [{"id": 1, "name": "recorded-value"}, {"id": 2, "name": None}]
+    assert json.loads(subprocess.check_output([*cmd, "--check"]))["data"]["rows"] == 2
+    record["request"]["cookies"] = [{"name": "session", "value": "secret-value"}]
+    save()
+    blocked = subprocess.run(cmd, capture_output=True)
+    assert blocked.returncode == 4 and not blocked.stdout and b"secret-value" not in blocked.stderr
+    print("Standalone HAR reader, synthetic tests, redaction and access gate passed.")
