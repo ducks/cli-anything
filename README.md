@@ -11,6 +11,7 @@ Use [HAR inspection and generation](docs/har.md) for authorized, sanitized
 captures. `har inspect` prints a redacted inventory. `har generate` infers
 typed Rust projections for reviewed public JSON fields, plus regression tests
 and an offline CLI. Neither command replays requests. The generated reader's
+Use `json-model` to emit a reusable Serde record from selected fields in a reviewed public JSON fixture.
 `--check` mode detects incompatible data in newer captures.
 
 ## Use

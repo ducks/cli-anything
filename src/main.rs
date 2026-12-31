@@ -9,6 +9,16 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Emit a standalone Serde record from a reviewed local JSON sample.
+    JsonModel {
+        file: PathBuf,
+        /// JSON pointer selecting an object or object array.
+        #[arg(long, default_value = "")]
+        pointer: String,
+        /// Comma-separated allowlist of public scalar fields.
+        #[arg(long, required = true, value_delimiter = ',')]
+        fields: Vec<String>,
+    },
     /// Inspect local HAR metadata or generate an offline typed reader.
     #[command(subcommand)]
     Har(Har),
@@ -49,6 +59,15 @@ enum Har {
 }
 fn run(command: Command) -> Result<(), String> {
     match command {
+        Command::JsonModel {
+            file,
+            pointer,
+            fields,
+        } => {
+            let source =
+                cli_anything::har::json_model(&file, &pointer, &fields.into_iter().collect())?;
+            print!("{source}");
+        }
         Command::Init {
             name,
             path,
