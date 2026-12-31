@@ -122,3 +122,18 @@ fn http2_authority_is_host_metadata_and_components_are_not_json() {
     assert_eq!(report["observations"][0]["format"], "component");
     assert_eq!(report["observations"][0]["json_candidate"], false);
 }
+
+#[test]
+fn model_projection_is_deterministic_and_omits_values() {
+    use cli_anything::har::json_model;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("rows.json");
+    fs::write(&file,br#"{"rows":[{"id":9,"displayName":"PRIVATE","token":"hidden"},{"id":7,"displayName":null}]}"#).unwrap();
+    let selected = ["id".into(), "displayName".into()].into_iter().collect();
+    let code = json_model(&file, "/rows", &selected).unwrap();
+    assert!(code.contains("value_display_name: Option<String>"));
+    assert!(!code.contains("PRIVATE") && !code.contains("hidden") && !code.contains("token"));
+    assert_eq!(code, json_model(&file, "/rows", &selected).unwrap());
+    assert!(json_model(&file, "/rows", &["token".into()].into_iter().collect()).is_err());
+    assert!(json_model(&file, "/rows", &["missing".into()].into_iter().collect()).is_err());
+}

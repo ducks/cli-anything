@@ -51,3 +51,15 @@ Use a new destination, stable Rust with rustfmt and Cargo. Offline resolution re
 Only matching GET 200 responses with JSON MIME, no request body and no detected credential markers are eligible. One ineligible matching GET stops that operation. Missing fields, incompatible scalar types, mixed containers, empty training sets and null-only fields fail inference. Observed null plus a concrete type becomes Option. Additional fields are ignored. Recheck each operation against later archives with `--check` to suppress row values. Missing or incompatible fields fail before any rows print. Empty arrays can pass a later check with zero rows. Semantic changes, additive fields, and changes outside the selected projection are not detected.
 
 Output is human-readable or a versioned JSON envelope. Check mode reports a row count. Data mode prints **actual selected values**. An allowlisted string could still contain a secret. Review data before sharing. Generated CLI exit codes include 2 for usage, 4 for incompatible inputs and 6 for JSON write errors. These readers have no login, live endpoint, mutation, or HTML parser.
+
+## Generate a model for an existing client
+
+For a reviewed public JSON fixture, emit an independent Rust record to stdout.
+
+```sh
+cli-anything json-model public.json --pointer /items --fields id,name,inStock
+```
+
+The optional JSON pointer selects an object or array of objects. Every row must contain every selected field. The generator shares scalar inference with HAR generation. Mixed types, null-only columns and empty arrays fail. A nullable field becomes an Option, so Serde will also accept its absence at runtime. Generated field names use a value_ prefix and snake case. Colliding names fail. Review the output before checking it in. It depends on Serde with derive support and embeds no sample values. The caller owns envelope validation, domain conversions, tests and integration.
+
+Use only sanitized fixtures with reviewed field names. This command reads a local JSON document. It cannot verify the source's authentication, visibility or terms. It does not read network archives or authorize provider access.
