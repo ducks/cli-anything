@@ -19,7 +19,7 @@
           cargoLock.lockFile = ./Cargo.lock;
           nativeBuildInputs = [ pkgs.makeWrapper ];
           postInstall = ''
-            wrapProgram $out/bin/cli-anything --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.cargo pkgs.rustc ]}
+            wrapProgram $out/bin/cli-anything --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.cargo pkgs.rustc pkgs.rustfmt ]}
           '';
           meta = {
             description = "Standalone CLI project generator";

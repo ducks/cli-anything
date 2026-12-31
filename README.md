@@ -5,6 +5,14 @@ bandcamp-cli, mailgun-cli, and namecom-cli. The first template is a Rust
 workspace with an API library and a separate CLI. Generated projects have no
 runtime dependency on this tool.
 
+## Offline HAR workflow
+
+Use [HAR inspection and generation](docs/har.md) for authorized, sanitized
+captures. `har inspect` prints a redacted inventory. `har generate` infers
+typed Rust projections for reviewed public JSON fields, plus regression tests
+and an offline CLI. Neither command replays requests. The generated reader's
+`--check` mode detects incompatible data in newer captures.
+
 ## Use
 
 ```sh
@@ -28,7 +36,7 @@ Install with `cargo install --path . --locked` or `nix build`; use
 An installed stable Rust toolchain is recommended for generated projects.
 The flake supports Linux x86_64 and aarch64; tests run on the host architecture.
 
-## Generated project
+## Default init project
 
 - API library: Rustls HTTPS transport, fixed origin, no redirects, bounded
   bodies, sanitized errors, secret wrappers, and typed-response mock tests.
@@ -60,7 +68,7 @@ python3 tests/smoke.py --offline
 nix flake check
 ```
 
-The smoke test generates a hyphenated project, builds and tests its actual
+The smoke test exercises offline HAR generation and generates a hyphenated project, builds and tests its actual
 output, checks JSON, and verifies noninteractive credential entry cannot run.
 It uses synthetic loopback HTTP only and never accesses your keyring. It needs
 Rust tooling and the generated template's dependencies cached for offline mode.
@@ -68,5 +76,5 @@ Nix checks test the generator and lint it; the generated-project smoke test is
 separate because it resolves an independent workspace's dependencies.
 
 See [design and reference findings](docs/architecture.md). Nushell generation,
-endpoint importers, and migrations of existing projects are intentionally
+live service discovery, and migrations of existing projects are intentionally
 outside this first version. Original code and templates are MIT licensed.
