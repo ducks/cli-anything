@@ -114,6 +114,9 @@ impl<'a> Field<'a> {
 
 /// Infer a Serde model from an explicit allowlist, preserving nested wire shapes.
 pub fn json_model(file: &Path, pointer: &str, selected: &BTreeSet<String>) -> Result<String> {
+    infer(&capture::read(file)?, pointer, selected)
+}
+pub(crate) fn infer(doc: &Value, pointer: &str, selected: &BTreeSet<String>) -> Result<String> {
     if selected.is_empty() || selected.len() > 64 {
         return Err("select 1-64 reviewed fields");
     }
@@ -128,8 +131,7 @@ pub fn json_model(file: &Path, pointer: &str, selected: &BTreeSet<String>) -> Re
     for selector in selected {
         root.insert(selector)?
     }
-    let doc = capture::read(file)?;
-    let rows = capture::rows(&doc, pointer)?;
+    let rows = capture::rows(doc, pointer)?;
     if rows.is_empty() {
         return Err("no rows to infer from");
     }

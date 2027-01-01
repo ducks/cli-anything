@@ -1,0 +1,15 @@
+{
+  "origin": "https://service.invalid",
+  "method": "GET",
+  "path": "/v1/summary",
+  "auth": {"type": "cookie", "name": "example_session"},
+  "commands": {
+    "profile": {"pointer": "/user", "fields": ["name", "level"]},
+    "stats": {"pointer": "/user", "fields": ["score", "completed"], "format": "compact"},
+    "quota status": {"pointer": "/user", "fields": ["remaining", "limit"]},
+    "queue status": {"pointer": "/user", "fields": ["active", "pending"]},
+    "queue list": {"pointer": "/jobs", "fields": ["id", "/item/name", "/item/tags"]},
+    "period": {"pointer": "/user/period", "fields": ["rank", "peak"]},
+    "events": {"fields": ["/current/title", "/upcoming/title"]}
+  }
+}

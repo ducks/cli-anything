@@ -106,3 +106,51 @@ fn selected_fields_round_trip() {
     blocked = subprocess.run(cmd, capture_output=True)
     assert blocked.returncode == 4 and not blocked.stdout and b"secret-value" not in blocked.stderr
     print("Standalone HAR reader, synthetic tests, redaction and access gate passed.")
+
+    # A single synthetic response should serve all commands without a keyring.
+    example = root / 'examples' / 'endpoint'
+    fixture = example / 'response.json'
+    plan = example / 'plan.json'
+    project = Path(temporary) / "shared endpoint"
+    subprocess.run([binary, 'endpoint', 'summary', '--path', project, '--fixture', fixture,
+                    '--plan', plan, *flags], check=True)
+    for source in project.rglob('*'):
+        if source.is_file():
+            content = source.read_bytes()
+            assert b'synthetic-never-export' not in content and b'synthetic-example' not in content
+    for command in [
+        ['cargo', 'fmt', '--all', '--', '--check'],
+        ['cargo', 'test', '--workspace', '--locked', *flags],
+        ['cargo', 'clippy', '--workspace', '--all-targets', '--locked', *flags, '--', '-D', 'warnings'],
+        ['cargo', 'build', '--workspace', '--locked', *flags],
+    ]:
+        subprocess.run(command, cwd=project, env=env, check=True)
+    client = Path(env['CARGO_TARGET_DIR']) / 'debug/summary-cli'
+    for command in json.loads(plan.read_text())['commands']:
+        raw = subprocess.check_output([client, *command.split(), '--input', fixture, '--json'])
+        assert b'unselected' not in raw and b'synthetic-never-export' not in raw
+        envelope = json.loads(raw)
+        assert envelope['kind'] == command and envelope['schema_version'] == 1
+        if command == "queue list":
+            assert envelope['data'][0] == {'id': 5, 'item': {'name': 'First', 'tags': ['small']}}
+        if command == "profile":
+            assert envelope['data'] == {'name': 'synthetic-example', 'level': 3}
+    assert subprocess.check_output([client, 'stats', '--input', fixture]) == b'completed=10  score=40\n'
+    broken = Path(temporary) / 'changed.json'
+    broken.write_text('{"user":{"score":"private-value"}}')
+    failure = subprocess.run([client, 'stats', '--input', broken], capture_output=True)
+    assert failure.returncode == 1 and not failure.stdout and b'private-value' not in failure.stderr
+    print("Shared endpoint: standalone client, projections, mock auth and drift checks passed.")
+    broken.write_text('{"user":[10,40]}')
+    assert subprocess.run([client, 'stats', '--input', broken], capture_output=True).returncode == 1
+    for mode in ("none", "bearer"):
+        # Reuse the target directory for both versions of the generated contract.
+        spec = json.loads(plan.read_text())
+        spec["auth"] = {"type": mode}
+        variant = Path(temporary) / mode
+        contract = Path(temporary) / f"{mode}.json"
+        contract.write_text(json.dumps(spec))
+        subprocess.run([binary, "endpoint", "summary", "--path", variant, "--fixture",
+                        fixture, "--plan", contract, *flags], check=True)
+        subprocess.run(["cargo", "test", "-p", "summary-api", "--locked", *flags,
+                        "endpoint_tests"], cwd=variant, env=env, check=True)

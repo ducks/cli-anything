@@ -9,6 +9,19 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Generate read-only commands for one reviewed GET route and a synthetic JSON fixture.
+    Endpoint {
+        name: String,
+        #[arg(long)]
+        plan: PathBuf,
+        #[arg(long)]
+        fixture: PathBuf,
+        #[arg(long)]
+        path: PathBuf,
+        /// Resolve dependencies from the Cargo cache.
+        #[arg(long)]
+        offline: bool,
+    },
     /// Emit a standalone Serde record from a reviewed local JSON sample.
     JsonModel {
         file: PathBuf,
@@ -59,6 +72,16 @@ enum Har {
 }
 fn run(command: Command) -> Result<(), String> {
     match command {
+        Command::Endpoint {
+            name,
+            plan,
+            fixture,
+            path,
+            offline,
+        } => {
+            cli_anything::endpoint::generate(&name, &plan, &fixture, &path, offline)?;
+            println!("Created {name}-cli. Review docs/api.md before live use.");
+        }
         Command::JsonModel {
             file,
             pointer,

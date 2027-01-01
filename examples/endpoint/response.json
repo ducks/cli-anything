@@ -1,0 +1,17 @@
+{
+  "user": {
+    "name": "synthetic-example",
+    "level": 3, "score": 40, "completed": 10,
+    "remaining": 1, "limit": 5,
+    "active": true, "pending": [5, 7],
+    "period": {"rank": 8, "peak": 6},
+    "email": "unselected@example.invalid"
+  },
+  "jobs": [
+    {"id": 5, "item": {"name": "First", "tags": ["small"], "notes": "discard"}},
+    {"id": 7, "item": {"name": "Second", "tags": []}}
+  ],
+  "current": {"title": "Winter"},
+  "upcoming": {"title": "Spring"},
+  "token": "synthetic-never-export"
+}

@@ -70,6 +70,9 @@ impl Client {
             value.set_sensitive(true);
             request = request.header(header::AUTHORIZATION, value);
         }
+        Self::send_json(request).await
+    }
+    async fn send_json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T, Error> {
         let mut response = request.send().await.map_err(|_| Error::Network)?;
         let status = response.status();
         if status.as_u16() == 429 {
