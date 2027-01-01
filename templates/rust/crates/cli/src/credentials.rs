@@ -1,9 +1,9 @@
+use super::CREDENTIAL_ATTRS as ATTRS;
 use secrecy::{ExposeSecret, SecretString};
 use std::{
     io::Write,
     process::{Command, Stdio},
 };
-const ATTRS: &[&str] = &["application", "__PROJECT__-cli", "profile", "default"];
 
 // Add explicit profile/environment attributes before supporting multiple accounts.
 #[allow(dead_code)]

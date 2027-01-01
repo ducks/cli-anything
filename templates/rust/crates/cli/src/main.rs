@@ -4,6 +4,8 @@ use clap::{Parser, Subcommand};
 use secrecy::SecretString;
 use std::io::IsTerminal;
 
+const CREDENTIAL_ATTRS: &[&str] = &["application", "__PROJECT__-cli", "profile", "default"];
+
 #[derive(Parser)]
 #[command(version, about = "__PROJECT__ service CLI foundation")]
 struct Args {

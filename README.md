@@ -5,6 +5,19 @@ bandcamp-cli, mailgun-cli, and namecom-cli. The first template is a Rust
 workspace with an API library and a separate CLI. Generated projects have no
 runtime dependency on this tool.
 
+## One endpoint, multiple commands
+
+Use [endpoint generation](docs/endpoint.md) to generate a standalone client
+from a reviewed GET route, an explicit authentication mode and a synthetic
+response. The [example plan](examples/endpoint/plan.json) defines seven
+commands, including nested subcommands, with separate field selections.
+Try the generated client with `--input FILE` to skip network and keyring access.
+
+```sh
+cli-anything endpoint summary --plan examples/endpoint/plan.json \
+  --fixture examples/endpoint/response.json --path ./summary-cli
+```
+
 ## Offline HAR workflow
 
 Use [HAR inspection and generation](docs/har.md) for authorized, sanitized

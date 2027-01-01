@@ -69,7 +69,7 @@ pub fn inspect(path: &Path, site: &str, review: Option<&Path>) -> Result<Value> 
     Ok(json!({"schema_version":1,"observations":observations}))
 }
 
-fn safe_part(name: &str) -> bool {
+pub(crate) fn safe_part(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 80
         && name
@@ -175,7 +175,7 @@ fn observe<'a>(
     Ok(())
 }
 
-mod model;
+pub(crate) mod model;
 pub use model::json_model;
 
 pub struct Generated {

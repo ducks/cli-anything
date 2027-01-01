@@ -1,4 +1,5 @@
 mod capture;
+pub mod endpoint;
 pub mod har;
 use std::{
     fs,
@@ -18,7 +19,7 @@ pub enum Error {
         "Cargo could not create the lockfile; install stable Rust and allow dependency resolution, or populate the cache for --offline"
     )]
     Cargo,
-    #[error("HAR reader formatting failed. Install rustfmt and retry")]
+    #[error("generated source formatting failed. Install rustfmt and retry")]
     Format,
 }
 fn valid_name(name: &str) -> bool {
@@ -49,6 +50,18 @@ pub fn generate(
     offline: bool,
     har: Option<&har::Generated>,
 ) -> Result<(), Error> {
+    staged(name, destination, offline, |root| match har {
+        Some(adapter) => adapter.install(root, name),
+        None => Ok(()),
+    })
+}
+
+fn staged(
+    name: &str,
+    destination: &Path,
+    offline: bool,
+    install_adapter: impl FnOnce(&Path) -> Result<(), Error>,
+) -> Result<(), Error> {
     if !valid_name(name) {
         return Err(Error::Name);
     }
@@ -71,9 +84,7 @@ pub fn generate(
         fs::create_dir_all(path.parent().ok_or(Error::Files)?).map_err(|_| Error::Files)?;
         fs::write(path, render(contents, name)).map_err(|_| Error::Files)?;
     }
-    if let Some(adapter) = har {
-        adapter.install(staging.path(), name)?
-    }
+    install_adapter(staging.path())?;
     let mut cargo = Command::new("cargo");
     cargo
         .args(["generate-lockfile", "--manifest-path"])
