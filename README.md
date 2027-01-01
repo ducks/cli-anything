@@ -18,6 +18,17 @@ cli-anything endpoint summary --plan examples/endpoint/plan.json \
   --fixture examples/endpoint/response.json --path ./summary-cli
 ```
 
+## Offline sitemap discovery
+
+Use [sitemap discovery](docs/sitemap.md) to inspect a local URL inventory,
+infer route families, extract named fields and compare snapshots as JSON.
+
+```sh
+cli-anything sitemap inspect sitemap.xml
+cli-anything sitemap routes sitemap.xml
+cli-anything sitemap diff yesterday.xml today.xml
+```
+
 ## Offline HAR workflow
 
 Use [HAR inspection and generation](docs/har.md) for authorized, sanitized

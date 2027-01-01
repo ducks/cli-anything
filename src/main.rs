@@ -9,6 +9,9 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Analyze local sitemap files without crawling any URLs.
+    #[command(subcommand)]
+    Sitemap(Sitemap),
     /// Generate read-only commands for one reviewed GET route and a synthetic JSON fixture.
     Endpoint {
         name: String,
@@ -48,6 +51,21 @@ enum Command {
     },
 }
 #[derive(Subcommand)]
+enum Sitemap {
+    /// Summarize URLs, origins, repeated paths and locale prefixes.
+    Inspect { file: PathBuf },
+    /// Infer path families or extract rows matching a reviewed pattern.
+    Routes {
+        file: PathBuf,
+        /// Example: /{locale}/items/{group}/{name+} (final + captures a path).
+        #[arg(long)]
+        pattern: Option<String>,
+    },
+    /// Compare two inventories and list sorted URL additions and removals.
+    Diff { before: PathBuf, after: PathBuf },
+}
+
+#[derive(Subcommand)]
 enum Har {
     /// Print a redacted, indexed inventory, without captured names or values.
     Inspect {
@@ -72,6 +90,19 @@ enum Har {
 }
 fn run(command: Command) -> Result<(), String> {
     match command {
+        Command::Sitemap(command) => {
+            use cli_anything::sitemap::Inventory;
+            let report = match command {
+                Sitemap::Inspect { file } => Inventory::read(&file)?.inspect(),
+                Sitemap::Routes { file, pattern } => {
+                    Inventory::read(&file)?.routes(pattern.as_deref())?
+                }
+                Sitemap::Diff { before, after } => {
+                    Inventory::read(&before)?.diff(&Inventory::read(&after)?)?
+                }
+            };
+            println!("{report}");
+        }
         Command::Endpoint {
             name,
             plan,
