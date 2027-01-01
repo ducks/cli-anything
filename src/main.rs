@@ -15,6 +15,13 @@ enum Command {
     /// Analyze local sitemap files without crawling any URLs.
     #[command(subcommand)]
     Sitemap(Sitemap),
+    /// Print OpenAPI 3.1 for reviewed GET plans and matching synthetic fixtures.
+    Openapi {
+        #[arg(long, required = true)]
+        plan: Vec<PathBuf>,
+        #[arg(long, required = true)]
+        fixture: Vec<PathBuf>,
+    },
     /// Generate read-only commands for one reviewed GET route and a synthetic JSON fixture.
     Endpoint {
         name: String,
@@ -155,6 +162,9 @@ fn run(command: Command) -> Result<(), String> {
                 }
             };
             println!("{report}");
+        }
+        Command::Openapi { plan, fixture } => {
+            println!("{}", cli_anything::endpoint::openapi(&plan, &fixture)?)
         }
         Command::Endpoint {
             name,
