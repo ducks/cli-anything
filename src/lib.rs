@@ -1,6 +1,7 @@
 mod capture;
 pub mod endpoint;
 pub mod har;
+pub mod sitemap;
 use std::{
     fs,
     path::Path,
