@@ -1,10 +1,11 @@
 //! Generate independent read-only views from one explicit service contract.
 use crate::{Error, capture, har};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
@@ -133,7 +134,7 @@ impl Plan {
         ))
     }
 
-    fn install(&self, root: &Path, name: &str, source: &str) -> Result<(), Error> {
+    fn install(&self, root: &Path, name: &str, source: &str, spec: &str) -> Result<(), Error> {
         let api = root.join(format!("crates/{name}-api/src/lib.rs"));
         let cli = root.join(format!("crates/{name}-cli"));
         let main = cli.join("src/main.rs");
@@ -163,9 +164,10 @@ impl Plan {
             &manifest,
             &format!("{}\ntokio.workspace = true\n", read(&manifest)?),
         )?;
+        write(&root.join("docs/openapi.json"), &format!("{spec}\n"))?;
         let contract = serde_json::to_string_pretty(self).map_err(|_| Error::Files)?;
         let docs = format!(
-            "# {name}-cli\n\nGenerated from a reviewed plan and local fixture. No live verification.\n\n```json\n{contract}\n```\n\n{}",
+            "# {name}-cli\n\nGenerated from a reviewed plan and local fixture. No live verification. See `docs/openapi.json` for the reviewed response schema.\n\n```json\n{contract}\n```\n\n{}",
             include_str!("../templates/endpoint/usage.md")
         );
         for path in ["README.md", "docs/api.md", "docs/architecture.md"] {
@@ -195,9 +197,112 @@ pub fn generate(
 ) -> Result<(), String> {
     let plan: Plan =
         serde_json::from_value(capture::read(plan)?).map_err(|_| "invalid endpoint plan")?;
-    let source = plan.source(&capture::read(fixture)?)?;
+    let doc = capture::read(fixture)?;
+    let source = plan.source(&doc)?;
+    let mut spec = Spec::default();
+    spec.add(&plan, &doc, BTreeMap::new())?;
+    let spec = spec.render()?;
     crate::staged(name, destination, offline, |root| {
-        plan.install(root, name, &source)
+        plan.install(root, name, &source, &spec)
     })
     .map_err(|e| e.to_string())
+}
+
+#[derive(Default)]
+struct Spec {
+    origin: Option<String>,
+    paths: BTreeMap<String, Value>,
+    schemes: BTreeMap<String, Value>,
+}
+
+impl Spec {
+    fn add(
+        &mut self,
+        plan: &Plan,
+        doc: &Value,
+        query: BTreeMap<String, Value>,
+    ) -> capture::Result<()> {
+        plan.validate()?;
+        if self.origin.as_ref().is_some_and(|s| s != &plan.origin)
+            || self.paths.contains_key(&plan.path)
+        {
+            return Err("expected distinct GET paths on one origin");
+        }
+        self.origin = Some(plan.origin.clone());
+        let mut shapes = Vec::new();
+        for view in plan.commands.values() {
+            shapes.push(har::model::schema(doc, &view.pointer, &view.fields)?);
+        }
+        let schema = if shapes.len() == 1 {
+            shapes.remove(0)
+        } else {
+            json!({"allOf":shapes})
+        };
+        let auth = match &plan.auth {
+            Auth::None {} => None,
+            Auth::Bearer {} => Some(("bearer".into(), json!({"type":"http","scheme":"bearer"}))),
+            Auth::Cookie { name } => Some((
+                format!("cookie_{name}"),
+                json!({"type":"apiKey","in":"cookie","name":name}),
+            )),
+        };
+        let security = if let Some((key, def)) = auth {
+            self.schemes.insert(key.clone(), def);
+            json!([{(key):[]}])
+        } else {
+            json!([])
+        };
+        let mut params = Vec::new();
+        for (key, v) in query {
+            if !har::safe_part(&key) || capture::sensitive(&key) {
+                return Err("invalid query name");
+            }
+            let ty = match &v {
+                Value::String(s) if har::safe_part(s) => "string",
+                Value::Number(n) if n.is_i64() => "integer",
+                Value::Bool(_) => "boolean",
+                _ => return Err("expected reviewed fixed query literals"),
+            };
+            params.push(
+                json!({"in":"query","name":key,"required":true,"schema":{"type":ty,"const":v}}),
+            );
+        }
+        let commands = plan.commands.keys().collect::<Vec<_>>();
+        self.paths.insert(plan.path.clone(),json!({"get":{
+            "summary":commands.iter().map(|s|s.as_str()).collect::<Vec<_>>().join(", "),
+            "x-cli-commands":commands,"security":security,"parameters":params,
+            "responses":{"200":{"description":"Reviewed response fields","content":{"application/json":{"schema":schema}}}}
+        }}));
+        Ok(())
+    }
+
+    fn render(self) -> capture::Result<String> {
+        let origin = self.origin.ok_or("expected at least one plan")?;
+        serde_json::to_string_pretty(&json!({
+            "openapi":"3.1.0","info":{"title":format!("{origin} reviewed GET operations"),"version":"1",
+            "description":"Partial client contract inferred from reviewed plans and synthetic fixtures. No live verification."},
+            "servers":[{"url":origin}],"paths":self.paths,"components":{"securitySchemes":self.schemes}
+        })).map_err(|_|"cannot serialize OpenAPI")
+    }
+}
+
+/// Standalone documentation can also describe fixed query literals used by an existing client.
+pub fn openapi(plans: &[PathBuf], fixtures: &[PathBuf]) -> capture::Result<String> {
+    if plans.len() != fixtures.len() {
+        return Err("provide one fixture per plan");
+    }
+    let mut spec = Spec::default();
+    for (path, sample) in plans.iter().zip(fixtures) {
+        let mut raw = capture::read(path)?;
+        let query = raw
+            .as_object_mut()
+            .and_then(|o| o.remove("fixed_query"))
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| "invalid fixed query")?
+            .unwrap_or_default();
+        let plan: Plan = serde_json::from_value(raw).map_err(|_| "invalid endpoint plan")?;
+        spec.add(&plan, &capture::read(sample)?, query)?;
+    }
+    spec.render()
 }

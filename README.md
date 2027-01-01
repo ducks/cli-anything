@@ -7,6 +7,7 @@ runtime dependency on this tool.
 
 ## One endpoint, multiple commands
 
+Generated endpoint clients include `docs/openapi.json` (OpenAPI 3.1).
 Use [endpoint generation](docs/endpoint.md) to generate a standalone client
 from a reviewed GET route, an explicit authentication mode and a synthetic
 response. The [example plan](examples/endpoint/plan.json) defines seven

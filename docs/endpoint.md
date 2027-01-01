@@ -34,3 +34,27 @@ Review the fixed service origin, GET semantics, applicable provider policy, fiel
 Run `cargo test --workspace --locked` in the generated directory. Generated transport checks use synthetic credentials and loopback mocks. Use `--input FILE` for local response checks without network or keyring access. The generator's `--offline` flag controls Cargo dependency resolution only.
 
 For authenticated plans, the generated CLI offers `credentials set` with hidden terminal input and `credentials clear`. Linux Secret Service stores the raw value scoped to the project, origin, path and auth specification. No session capture, login, refresh or write operations are generated. Live commands use a 30-second timeout, a 1 MiB response limit, no redirects and no automatic retries. Respect provider rate limits. The client stops on HTTP 429. Runtime failures return 1 and usage errors return 2.
+
+## OpenAPI documents
+
+Each generated endpoint project includes `docs/openapi.json`. To document
+an existing client, emit the same OpenAPI 3.1 JSON independently.
+
+```sh
+cli-anything openapi --plan examples/endpoint/plan.json \
+  --fixture examples/endpoint/response.json > openapi.json
+```
+
+Repeat both options in corresponding order for distinct GET paths on one
+origin. Only the standalone documentation command accepts a top-level
+`"fixed_query": {"limit": 25}` in a plan. These reviewed public constants
+are published as required query parameters with a single permitted value.
+Do not include secrets, user identifiers or signed URLs in plans.
+
+Use an OpenAPI 3.1 viewer locally. Each operation lists the associated
+commands, declared security and selected JSON shapes under the successful
+response. Multiple views are combined with allOf. Required fields reflect
+the client projection. Nullability comes from synthetic samples. Fixture
+values and unselected fields are omitted. Review inferred types and
+coverage before distributing. Error schemas, write operations and
+provider guarantees are outside this partial contract.
