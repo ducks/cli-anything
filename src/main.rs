@@ -15,7 +15,7 @@ enum Command {
         /// JSON pointer selecting an object or object array.
         #[arg(long, default_value = "")]
         pointer: String,
-        /// Comma-separated allowlist of public scalar fields.
+        /// Reviewed fields or nested paths, e.g. id,/item/name,/item/tags.
         #[arg(long, required = true, value_delimiter = ',')]
         fields: Vec<String>,
     },

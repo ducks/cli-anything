@@ -137,3 +137,65 @@ fn model_projection_is_deterministic_and_omits_values() {
     assert!(json_model(&file, "/rows", &["token".into()].into_iter().collect()).is_err());
     assert!(json_model(&file, "/rows", &["missing".into()].into_iter().collect()).is_err());
 }
+
+#[test]
+fn nested_model_preserves_identity_and_infers_lists_across_rows() {
+    use cli_anything::har::json_model;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("input");
+    let doc = json!({"results":[{"rows":[
+        {"item":{"id":1,"labels":[],"secret":"PRIVATE"},"copy":null,"active":false},
+        {"item":{"id":1,"labels":[null,"PRIVATE"]},"copy":{"id":2},"active":true}
+    ]}]});
+    fs::write(&file, doc.to_string()).unwrap();
+    let fields = ["/item/id", "/item/labels", "/copy/id", "active"]
+        .map(String::from)
+        .into();
+    let code = json_model(&file, "/results/0/rows", &fields).unwrap();
+    assert_eq!(code.matches("pub value_id: i64").count(), 2);
+    assert!(code.contains("value_copy: Option<RecordCopy>"));
+    assert!(code.contains("value_labels: Vec<Option<String>>"));
+    assert!(code.contains("value_active: bool"));
+    assert!(!code.contains("PRIVATE") && !code.contains("secret"));
+    assert_eq!(code, json_model(&file, "/results/0/rows", &fields).unwrap());
+}
+
+#[test]
+fn nested_model_rejects_unreviewed_or_ambiguous_shapes() {
+    use cli_anything::har::json_model;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("input");
+    for value in [
+        json!([{"a":{"b":[null]}},{"a":{"b":[]}}]),
+        json!([{"a":{"b":[1,"two"]}}]),
+        json!([{"a":{"b":[{"id":1}]}}]),
+        json!([{"a":{"b":[1]}},{"a":{"b":2}}]),
+        json!([{"a":{"b":[1]}},{"a":{}}]),
+        json!([{"a":null}]),
+    ] {
+        fs::write(&file, value.to_string()).unwrap();
+        assert!(json_model(&file, "", &["/a/b".into()].into()).is_err());
+    }
+    fs::write(
+        &file,
+        json!({"a":{"b":1,"xY":1,"x-y":2,"password":"PRIVATE"},
+        "session":{"b":2},"aB":{"c":1},"a-b":{"c":1}})
+        .to_string(),
+    )
+    .unwrap();
+    for (pointer, paths) in [
+        ("", vec!["a", "/a/b"]),
+        ("", vec!["/a", "a"]),
+        ("", vec!["/a/xY", "/a/x-y"]),
+        ("", vec!["/aB/c", "/a-b/c"]),
+        ("", vec!["/a/password"]),
+        ("", vec!["/session/b"]),
+        ("/session", vec!["b"]),
+        ("", vec!["a/b"]),
+        ("", vec!["/a//b"]),
+    ] {
+        let fields = paths.into_iter().map(String::from).collect();
+        let err = json_model(&file, pointer, &fields).unwrap_err();
+        assert!(!err.contains("PRIVATE"));
+    }
+}
