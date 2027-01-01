@@ -29,6 +29,16 @@ cli-anything sitemap routes sitemap.xml
 cli-anything sitemap diff yesterday.xml today.xml
 ```
 
+## Offline authentication discovery
+
+[Compare sanitized captures](docs/auth.md) to review access signals before
+choosing an authentication mode for endpoint generation.
+
+```sh
+cli-anything auth diff anonymous.har signed-in.har --origin https://service.invalid
+cli-anything auth validate examples/endpoint/plan.json
+```
+
 ## Offline HAR workflow
 
 Use [HAR inspection and generation](docs/har.md) for authorized, sanitized

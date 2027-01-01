@@ -19,7 +19,7 @@ struct Plan {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
-enum Auth {
+pub(crate) enum Auth {
     None {},
     Bearer {},
     Cookie { name: String },
@@ -41,22 +41,51 @@ enum Format {
     Compact,
 }
 
+fn validate_contract(origin: &str, method: &str, path: &str, auth: &Auth) -> capture::Result<()> {
+    capture::origin(origin)?;
+    if method != "GET"
+        || !path
+            .strip_prefix('/')
+            .is_some_and(|p| p.split('/').all(har::safe_part))
+    {
+        return Err("expected GET and a fixed absolute path without query or fragment");
+    }
+    if let Auth::Cookie { name } = auth
+        && !har::safe_part(name)
+    {
+        return Err("invalid cookie name");
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Contract {
+    pub origin: String,
+    pub method: String,
+    pub path: String,
+    pub auth: Auth,
+}
+
+pub(crate) fn contract(doc: serde_json::Value) -> capture::Result<Contract> {
+    if doc.get("commands").is_some() {
+        let plan: Plan = serde_json::from_value(doc).map_err(|_| "invalid endpoint plan")?;
+        plan.validate()?;
+        return Ok(Contract {
+            origin: plan.origin,
+            method: plan.method,
+            path: plan.path,
+            auth: plan.auth,
+        });
+    }
+    let c: Contract = serde_json::from_value(doc).map_err(|_| "invalid auth contract")?;
+    validate_contract(&c.origin, &c.method, &c.path, &c.auth)?;
+    Ok(c)
+}
+
 impl Plan {
     fn validate(&self) -> capture::Result<()> {
-        capture::origin(&self.origin)?;
-        if self.method != "GET"
-            || !self
-                .path
-                .strip_prefix('/')
-                .is_some_and(|p| p.split('/').all(har::safe_part))
-        {
-            return Err("expected GET and a fixed absolute path without query or fragment");
-        }
-        if let Auth::Cookie { name } = &self.auth
-            && !har::safe_part(name)
-        {
-            return Err("invalid cookie name");
-        }
+        validate_contract(&self.origin, &self.method, &self.path, &self.auth)?;
         if !(1..=64).contains(&self.commands.len()) {
             return Err("expected 1-64 commands");
         }
