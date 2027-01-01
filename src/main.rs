@@ -9,6 +9,9 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Review authentication evidence offline without replaying requests.
+    #[command(subcommand)]
+    Auth(Auth),
     /// Analyze local sitemap files without crawling any URLs.
     #[command(subcommand)]
     Sitemap(Sitemap),
@@ -50,6 +53,41 @@ enum Command {
         offline: bool,
     },
 }
+#[derive(clap::Args)]
+struct Scope {
+    /// Exact canonical HTTPS origin to inspect.
+    #[arg(long, required_unless_present = "plan", conflicts_with = "plan")]
+    origin: Option<String>,
+    /// Restrict to one reviewed GET contract or endpoint plan.
+    #[arg(long)]
+    plan: Option<PathBuf>,
+}
+
+#[derive(Subcommand)]
+enum Auth {
+    /// Show redacted authentication signals per HAR entry.
+    Inspect {
+        file: PathBuf,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// Group a sanitized HAR by method and path, using entry indexes for reference.
+    Report {
+        file: PathBuf,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// Compare anonymous and signed-in observations for matching routes.
+    Diff {
+        anonymous: PathBuf,
+        authenticated: PathBuf,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// Check a reviewed GET auth contract or endpoint plan without using credentials.
+    Validate { plan: PathBuf },
+}
+
 #[derive(Subcommand)]
 enum Sitemap {
     /// Summarize URLs, origins, repeated paths and locale prefixes.
@@ -90,6 +128,21 @@ enum Har {
 }
 fn run(command: Command) -> Result<(), String> {
     match command {
+        Command::Auth(command) => {
+            use cli_anything::auth::Review;
+            let review = |s: Scope| Review::new(s.origin, s.plan.as_deref());
+            let result = match command {
+                Auth::Inspect { file, scope } => review(scope)?.inspect(&file)?,
+                Auth::Report { file, scope } => review(scope)?.report(&file, None)?,
+                Auth::Diff {
+                    anonymous,
+                    authenticated,
+                    scope,
+                } => review(scope)?.report(&anonymous, Some(&authenticated))?,
+                Auth::Validate { plan } => Review::new(None, Some(&plan))?.validation(),
+            };
+            println!("{result}");
+        }
         Command::Sitemap(command) => {
             use cli_anything::sitemap::Inventory;
             let report = match command {

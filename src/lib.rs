@@ -1,3 +1,4 @@
+pub mod auth;
 mod capture;
 pub mod endpoint;
 pub mod har;
