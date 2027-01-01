@@ -60,6 +60,42 @@ For a reviewed public JSON fixture, emit an independent Rust record to stdout.
 cli-anything json-model public.json --pointer /items --fields id,name,inStock
 ```
 
-The optional JSON pointer selects an object or array of objects. Every row must contain every selected field. The generator shares scalar inference with HAR generation. Mixed types, null-only columns and empty arrays fail. A nullable field becomes an Option, so Serde will also accept its absence at runtime. Generated field names use a value_ prefix and snake case. Colliding names fail. Review the output before checking it in. It depends on Serde with derive support and embeds no sample values. The caller owns envelope validation, domain conversions, tests and integration.
+The optional `--pointer` selects a single object or an array of objects.
+Select a top-level field by name. Use slash-prefixed paths relative to
+each row to select individual fields inside nested objects. For example,
+save this synthetic inventory response as `sample.json`.
+
+```json
+{"items":[
+  {"product":{"id":10,"tags":["blue"]},"unit":{"id":51,"serial":1},"new":true},
+  {"product":{"id":10,"tags":[]},"unit":{"id":52,"serial":2},"new":false}
+]}
+```
+
+```sh
+cli-anything json-model sample.json --pointer /items \
+  --fields /product/id,/product/tags,/unit/id,/unit/serial,new
+```
+
+The generated `Record` contains distinct `RecordProduct` and `RecordUnit`
+types, keeping the two IDs separate. Unselected siblings are ignored.
+Lists of scalar values become `Vec<T>`. If one list is empty, another
+row must supply a concrete element type. Null elements produce
+`Vec<Option<T>>`. Nullable fields and objects become `Option<T>`, which
+also accepts missing fields at deserialization time.
+
+- Select 1–64 leaves, each at most 12 levels deep. Path components accept
+  ASCII letters, digits, underscores, hyphens and dots, up to 80 bytes.
+  Sensitive names are rejected at every level, including the root pointer.
+- Every non-null object in the sample must contain all selected children.
+  Overlapping selectors, inconsistent types, all-null fields and Rust name
+  collisions fail generation. For arrays of objects, use `--pointer` to
+  select the rows first. Nested object arrays and wildcards are unsupported.
+- Generated names use snake case and a `value_` prefix. The standalone
+  model requires Serde with derive support. The generator writes no sample
+  values into source. The caller owns envelope validation and domain checks.
+
+This feature applies to `json-model` only. The HAR generator retains its
+public GET and scalar-field restrictions.
 
 Use only sanitized fixtures with reviewed field names. This command reads a local JSON document. It cannot verify the source's authentication, visibility or terms. It does not read network archives or authorize provider access.

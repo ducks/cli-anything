@@ -21,6 +21,32 @@ with tempfile.TemporaryDirectory(prefix='cli-anything-smoke-') as temporary:
     subprocess.run([str(binary), 'init', 'my-service', '--path', str(project), *flags], check=True)
     env = dict(os.environ)
     env['CARGO_TARGET_DIR'] = str(root / 'target' / 'generated-smoke')
+    # Compile a standalone selected model and verify its serialized shape.
+    fixture = Path(temporary) / "nested.json"
+    fixture.write_text(json.dumps({"rows": [
+        {"item": {"id": 2, "labels": ["sample-value"], "token": "never-copy"},
+         "copy": {"id": 5}, "opaque": "ignored"}
+    ]}))
+    model = subprocess.check_output(
+        [binary, "json-model", fixture, "--pointer", "/rows",
+         "--fields", "/item/id,/item/labels,/copy/id"], text=True)
+    assert all(word not in model for word in ("sample-value", "never-copy", "opaque", "token"))
+    tests = project / "crates/my-service-api/tests"
+    tests.mkdir(exist_ok=True)
+    (tests / "nested.rs").write_text(model + r"""
+#[test]
+fn selected_fields_round_trip() {
+    let input = serde_json::json!({
+        "item": {"id": 1, "labels": ["demo"], "secret": "discard"},
+        "copy": {"id": 7, "owner": "discard"}
+    });
+    let row: Record = serde_json::from_value(input).unwrap();
+    assert_eq!(
+        serde_json::to_value(row).unwrap(),
+        serde_json::json!({"item":{"id":1,"labels":["demo"]},"copy":{"id":7}})
+    );
+}
+""")
     for command in [
         ['cargo', 'fmt', '--all', '--', '--check'],
         ['cargo', 'test', '--workspace', '--locked', *flags],
